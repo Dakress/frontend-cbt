@@ -1,10 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Pencil, Trash2, RefreshCw } from 'lucide-react';
 import { supabase } from '../supabase';
+import AdminLayout from '../components/AdminLayout';
+import Modal from '../components/Modal';
+import { useDialog } from '../components/useDialog';
 
 export default function AdminSesiUjian() {
   const navigate = useNavigate();
-  const [adminName, setAdminName] = useState('Admin');
+  const { showAlert, showConfirm } = useDialog();
+  const [adminName] = useState(() => {
+    const storedUser = localStorage.getItem('user_cbt');
+    if (!storedUser) return 'Admin';
+    return JSON.parse(storedUser).nama_lengkap || 'Admin';
+  });
   const [daftarSesi, setDaftarSesi] = useState([]);
   const [daftarPaket, setDaftarPaket] = useState([]);
   
@@ -19,6 +28,27 @@ export default function AdminSesiUjian() {
   const [jadwalMulai, setJadwalMulai] = useState('');
   const [jadwalSelesai, setJadwalSelesai] = useState('');
   const [kodeToken, setKodeToken] = useState('');
+  const [bolehUlang, setBolehUlang] = useState(false);
+
+  const fetchSesi = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('sesi_ujian')
+      .select('*, paket_soal(nama_paket)');
+
+    if (error) {
+      console.error("Error Fetch Sesi Ujian:", error);
+    } else if (data) {
+      setDaftarSesi(data);
+    }
+  }, []);
+
+  const fetchPaket = useCallback(async () => {
+    const { data, error } = await supabase.from('paket_soal').select('*');
+    if (!error && data) {
+      setDaftarPaket(data);
+      setPaketId(prev => prev || (data.length > 0 ? data[0].id : ''));
+    }
+  }, []);
 
   useEffect(() => {
     const storedUser = localStorage.getItem('user_cbt');
@@ -29,35 +59,16 @@ export default function AdminSesiUjian() {
 
     const parsed = JSON.parse(storedUser);
     if (parsed.role !== 'admin') {
-      alert('Akses Ditolak! Anda terdeteksi sebagai Peserta.');
+      showAlert({ type: 'error', title: 'Akses Ditolak', message: 'Anda terdeteksi sebagai Peserta.' });
       navigate('/peserta/dashboard');
       return;
     }
 
-    setAdminName(parsed.nama_lengkap || 'Admin');
-    fetchSesi();
-    fetchPaket();
-  }, [navigate]);
-
-  const fetchSesi = async () => {
-    const { data, error } = await supabase
-      .from('sesi_ujian')
-      .select('*, paket_soal(nama_paket)');
-
-    if (error) {
-      console.error("Error Fetch Sesi Ujian:", error);
-    } else if (data) {
-      setDaftarSesi(data);
-    }
-  };
-
-  const fetchPaket = async () => {
-    const { data, error } = await supabase.from('paket_soal').select('*');
-    if (!error && data) {
-      setDaftarPaket(data);
-      if (data.length > 0 && !paketId) setPaketId(data[0].id);
-    }
-  };
+    const init = async () => {
+      await Promise.all([fetchSesi(), fetchPaket()]);
+    };
+    init();
+  }, [navigate, fetchSesi, fetchPaket, showAlert]);
 
   const generateTokenRandom = () => {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -85,6 +96,7 @@ export default function AdminSesiUjian() {
     setDurasiMenit('60');
     setJadwalMulai('');
     setJadwalSelesai('');
+    setBolehUlang(false);
     generateTokenRandom();
     setModalOpen(true);
   };
@@ -98,6 +110,7 @@ export default function AdminSesiUjian() {
     setJadwalMulai(formatIsoToInput(sesi.jadwal_mulai));
     setJadwalSelesai(formatIsoToInput(sesi.jadwal_selesai));
     setKodeToken(sesi.kode_token || '');
+    setBolehUlang(Boolean(sesi.boleh_ulang));
     setModalOpen(true);
   };
 
@@ -116,7 +129,8 @@ export default function AdminSesiUjian() {
       durasi_menit: parseInt(durasiMenit) || 60,
       jadwal_mulai: formatWaktuLokal(jadwalMulai),
       jadwal_selesai: formatWaktuLokal(jadwalSelesai),
-      kode_token: kodeToken.toUpperCase()
+      kode_token: kodeToken.toUpperCase(),
+      boleh_ulang: bolehUlang
     };
 
     if (isEditMode) {
@@ -127,11 +141,11 @@ export default function AdminSesiUjian() {
         .eq('id', selectedSesiId);
 
       if (!error) {
-        alert('Sesi ujian berhasil diperbarui!');
+        showAlert({ type: 'success', message: 'Sesi ujian berhasil diperbarui!' });
         setModalOpen(false);
         fetchSesi();
       } else {
-        alert('Gagal mengupdate sesi ujian: ' + error.message);
+        showAlert({ type: 'error', message: 'Gagal mengupdate sesi ujian: ' + error.message });
       }
     } else {
       // Buat sesi ujian baru
@@ -140,22 +154,28 @@ export default function AdminSesiUjian() {
         .insert([payload]);
 
       if (!error) {
-        alert('Sesi ujian baru berhasil dibuat!');
+        showAlert({ type: 'success', message: 'Sesi ujian baru berhasil dibuat!' });
         setModalOpen(false);
         fetchSesi();
       } else {
-        alert('Gagal membuat sesi ujian: ' + error.message);
+        showAlert({ type: 'error', message: 'Gagal membuat sesi ujian: ' + error.message });
       }
     }
   };
 
   const handleHapusSesi = async (id, nama) => {
-    if (window.confirm(`Yakin ingin menghapus sesi ujian "${nama}"?`)) {
+    const ok = await showConfirm({
+      title: 'Hapus Sesi Ujian',
+      message: `Yakin ingin menghapus sesi ujian "${nama}"?`,
+      confirmText: 'Ya, Hapus',
+      danger: true,
+    });
+    if (ok) {
       const { error } = await supabase.from('sesi_ujian').delete().eq('id', id);
       if (!error) {
         fetchSesi();
       } else {
-        alert('Gagal menghapus sesi: ' + error.message);
+        showAlert({ type: 'error', message: 'Gagal menghapus sesi: ' + error.message });
       }
     }
   };
@@ -194,86 +214,76 @@ export default function AdminSesiUjian() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F5F7] flex">
-      {/* Sidebar Admin */}
-      <aside className="w-64 bg-[#5E35B1] text-white flex flex-col justify-between p-6">
-        <div>
-          <div className="flex items-center space-x-3 mb-10">
-            <div className="w-10 h-10 flex items-center justify-center">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-white" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 3L1 9l11 6 9-4.91V17h2V9L12 3zM5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82z"/>
-              </svg>
-            </div>
-            <h2 className="font-bold text-xl tracking-wider text-white">ELCRIT</h2>
+    <AdminLayout
+      title="Sesi Ujian & Manajemen Token"
+      subtitle="Atur jadwal pelaksanaan dan token unik untuk akses ujian peserta"
+      adminName={adminName}
+      activeMenu="sesi-ujian"
+      onLogout={handleLogout}
+      headerActions={
+        <button 
+          onClick={handleBukaModalTambah}
+          className="min-h-[44px] bg-[#5E35B1] hover:bg-[#4527A0] text-white px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-2"
+        >
+          <Plus className="w-4 h-4" strokeWidth={2} />
+          <span>Buat Sesi Baru</span>
+        </button>
+      }
+    >
+      {/* Mobile Card View Sesi Ujian */}
+      <div className="md:hidden space-y-3">
+        {daftarSesi.length === 0 ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+            Belum ada sesi ujian yang dibuat.
           </div>
-
-          <nav className="space-y-2">
-            <Link to="/admin/dashboard" className="flex items-center space-x-3 px-4 py-2.5 rounded-lg text-purple-100 hover:bg-white/10 transition text-sm">
-              <span>📊</span>
-              <span>Dashboard</span>
-            </Link>
-            <Link to="/admin/bank-soal" className="flex items-center space-x-3 px-4 py-2.5 rounded-lg text-purple-100 hover:bg-white/10 transition text-sm">
-              <span>📁</span>
-              <span>Bank Soal</span>
-            </Link>
-            <Link to="/admin/sesi-ujian" className="flex items-center space-x-3 px-4 py-2.5 rounded-lg bg-[#774ECA] text-white font-medium text-sm">
-              <span>🕒</span>
-              <span>Sesi Ujian</span>
-            </Link>
-            <Link to="/admin/penilaian" className="flex items-center space-x-3 px-4 py-2.5 rounded-lg text-purple-100 hover:bg-white/10 transition text-sm">
-              <span>⭐</span>
-              <span>Penilaian</span>
-            </Link>
-            <Link to="/admin/manajemen-akun" className="flex items-center space-x-3 px-4 py-2.5 rounded-lg text-purple-100 hover:bg-white/10 transition text-sm">
-              <span>👥</span>
-              <span>Manajemen Akun</span>
-            </Link>
-          </nav>
-        </div>
-
-        <div className="space-y-3">
-          <button onClick={handleLogout} className="w-full bg-white/10 hover:bg-white/20 text-white py-2 rounded-lg text-xs font-semibold transition">
-            Keluar Sistem
-          </button>
-          <div className="text-xs text-purple-300">
-            <p>ELCRIT CBT v1.0</p>
-          </div>
-        </div>
-      </aside>
-
-      {/* Content Utama */}
-      <main className="flex-1 p-8 overflow-y-auto">
-        <header className="flex justify-between items-center mb-8">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-800">Sesi Ujian & Manajemen Token</h1>
-            <p className="text-xs text-gray-400">Atur jadwal pelaksanaan dan token unik untuk akses ujian peserta</p>
-          </div>
-          
-          <div className="flex items-center space-x-4">
-            <button 
-              onClick={handleBukaModalTambah}
-              className="bg-[#5E35B1] hover:bg-[#4b2a8e] text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-sm transition flex items-center space-x-2"
-            >
-              <span>+ Buat Sesi Baru</span>
-            </button>
-
-            <div className="flex items-center space-x-3 bg-white px-4 py-2 rounded-full shadow-sm border border-gray-100">
-              <div className="w-8 h-8 rounded-full bg-[#5E35B1] text-white flex items-center justify-center font-bold text-sm">
-                {adminName ? adminName.substring(0, 2).toUpperCase() : 'AD'}
+        ) : (
+          daftarSesi.map((sesi) => (
+            <div key={sesi.id} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm text-slate-900 truncate">{sesi.nama_sesi}</h3>
+                  <p className="text-xs font-medium text-[#5E35B1] mt-0.5">{sesi.paket_soal?.nama_paket || 'Paket Umum'}</p>
+                </div>
+                <span className="font-mono font-bold text-xs text-[#5E35B1] bg-[#EDE7F6] px-2.5 py-1 rounded-md tracking-wider shrink-0">
+                  {sesi.kode_token}
+                </span>
               </div>
-              <div>
-                <p className="text-xs font-bold text-gray-800">{adminName}</p>
-                <p className="text-[10px] text-gray-500">Admin</p>
+              <div className="text-xs text-slate-600 space-y-1 pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold tabular-nums">Durasi: {sesi.durasi_menit || 60} Menit</p>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${sesi.boleh_ulang ? 'bg-[#ECFDF5] text-[#059669]' : 'bg-slate-100 text-slate-600'}`}>
+                    {sesi.boleh_ulang ? 'Boleh Berulang' : 'Hanya 1x'}
+                  </span>
+                </div>
+                {renderFormatJadwal(sesi.jadwal_mulai, sesi.jadwal_selesai)}
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  onClick={() => handleBukaModalEdit(sesi)}
+                  className="min-h-[40px] bg-[#D97706] hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center justify-center gap-1.5"
+                >
+                  <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Edit</span>
+                </button>
+                <button
+                  onClick={() => handleHapusSesi(sesi.id, sesi.nama_sesi)}
+                  className="min-h-[40px] bg-[#DC2626] hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Hapus</span>
+                </button>
               </div>
             </div>
-          </div>
-        </header>
+          ))
+        )}
+      </div>
 
-        {/* Tabel Sesi Ujian */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+      {/* Desktop Table View Sesi Ujian */}
+      <div className="hidden md:block bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-gray-50 text-gray-500 text-[11px] uppercase tracking-wider border-b border-gray-100">
+              <tr className="bg-slate-50 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
                 <th className="p-4 font-bold">Nama Sesi</th>
                 <th className="p-4 font-bold">Paket Soal</th>
                 <th className="p-4 font-bold">Durasi</th>
@@ -282,34 +292,47 @@ export default function AdminSesiUjian() {
                 <th className="p-4 font-bold text-center">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 text-xs text-gray-700">
+            <tbody className="divide-y divide-slate-200 text-xs text-slate-700">
               {daftarSesi.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="p-6 text-center text-gray-400">Belum ada sesi ujian yang dibuat.</td>
+                  <td colSpan="6" className="p-8 text-center text-slate-400">Belum ada sesi ujian yang dibuat.</td>
                 </tr>
               ) : (
                 daftarSesi.map((sesi) => (
-                  <tr key={sesi.id} className="hover:bg-purple-50/40 transition">
-                    <td className="p-4 font-semibold text-gray-800">{sesi.nama_sesi}</td>
+                  <tr key={sesi.id} className="hover:bg-[#EDE7F6]/40 transition">
+                    <td className="p-4 font-semibold text-slate-900">
+                      <div>{sesi.nama_sesi}</div>
+                      <span className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded ${sesi.boleh_ulang ? 'bg-[#ECFDF5] text-[#059669]' : 'bg-slate-100 text-slate-600'}`}>
+                        {sesi.boleh_ulang ? 'Boleh Berulang' : 'Hanya 1x'}
+                      </span>
+                    </td>
                     <td className="p-4 font-medium text-[#5E35B1]">{sesi.paket_soal?.nama_paket || 'Paket Umum'}</td>
-                    <td className="p-4 font-semibold text-gray-700">{sesi.durasi_menit || 60} Menit</td>
+                    <td className="p-4 font-semibold text-slate-700 tabular-nums">{sesi.durasi_menit || 60} Menit</td>
                     <td className="p-4">
                       {renderFormatJadwal(sesi.jadwal_mulai, sesi.jadwal_selesai)}
                     </td>
-                    <td className="p-4 font-mono font-bold text-purple-700 bg-purple-50 px-3 py-1 rounded w-fit">{sesi.kode_token}</td>
-                    <td className="p-4 text-center space-x-2">
-                      <button 
-                        onClick={() => handleBukaModalEdit(sesi)} 
-                        className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition"
-                      >
-                        Edit
-                      </button>
-                      <button 
-                        onClick={() => handleHapusSesi(sesi.id, sesi.nama_sesi)} 
-                        className="bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition"
-                      >
-                        Hapus
-                      </button>
+                    <td className="p-4">
+                      <span className="inline-block font-mono font-bold text-[#5E35B1] bg-[#EDE7F6] px-3 py-1 rounded-md tracking-wider">
+                        {sesi.kode_token}
+                      </span>
+                    </td>
+                    <td className="p-4 text-center">
+                      <div className="inline-flex items-center gap-2">
+                        <button 
+                          onClick={() => handleBukaModalEdit(sesi)} 
+                          className="min-h-[36px] bg-[#D97706] hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1"
+                        >
+                          <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Edit</span>
+                        </button>
+                        <button 
+                          onClick={() => handleHapusSesi(sesi.id, sesi.nama_sesi)} 
+                          className="min-h-[36px] bg-[#DC2626] hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Hapus</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -317,108 +340,169 @@ export default function AdminSesiUjian() {
             </tbody>
           </table>
         </div>
+      </div>
 
-        {/* Modal Tambah / Edit Sesi Ujian */}
-        {modalOpen && (
-          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-              <div className="flex justify-between items-center border-b pb-2">
-                <h3 className="font-bold text-gray-800 text-base">
-                  {isEditMode ? 'Edit Sesi Ujian' : 'Buat Sesi Ujian Baru'}
-                </h3>
-                <button onClick={() => setModalOpen(false)} className="text-gray-400 hover:text-gray-600 font-bold">✕</button>
-              </div>
-              
-              <form onSubmit={handleSimpanSesi} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Nama Sesi</label>
-                  <input 
-                    type="text" 
-                    required
-                    value={namaSesi}
-                    onChange={(e) => setNamaSesi(e.target.value)}
-                    placeholder="Contoh: Sesi 1 - Gelombang 1" 
-                    className="w-full p-2.5 border rounded-lg text-xs outline-none focus:ring-2 focus:ring-[#5E35B1]"
-                  />
-                </div>
+      {/* Modal Tambah / Edit Sesi Ujian */}
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={isEditMode ? 'Edit Sesi Ujian' : 'Buat Sesi Ujian Baru'}
+        footer={
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="min-h-[48px] px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-sm font-semibold transition"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="form-sesi-ujian"
+              className="min-h-[48px] px-4 py-2 bg-[#5E35B1] hover:bg-[#4527A0] text-white rounded-xl text-sm font-semibold transition"
+            >
+              {isEditMode ? 'Simpan Perubahan' : 'Buat Sesi'}
+            </button>
+          </div>
+        }
+      >
+        <form id="form-sesi-ujian" onSubmit={handleSimpanSesi} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">Nama Sesi</label>
+            <input 
+              type="text" 
+              required
+              value={namaSesi}
+              onChange={(e) => setNamaSesi(e.target.value)}
+              placeholder="Contoh: Sesi 1 - Gelombang 1" 
+              className="w-full p-3 border border-slate-200 rounded-xl text-base sm:text-sm outline-none focus:ring-2 focus:ring-[#5E35B1]"
+            />
+          </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Pilih Paket Soal</label>
-                  <select 
-                    value={paketId}
-                    onChange={(e) => setPaketId(e.target.value)}
-                    className="w-full p-2.5 border rounded-lg text-xs outline-none focus:ring-2 focus:ring-[#5E35B1] bg-white"
-                  >
-                    {daftarPaket.map((p) => (
-                      <option key={p.id} value={p.id}>{p.nama_paket}</option>
-                    ))}
-                  </select>
-                </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">Pilih Paket Soal</label>
+            <select 
+              value={paketId}
+              onChange={(e) => setPaketId(e.target.value)}
+              className="w-full p-3 border border-slate-200 rounded-xl text-base sm:text-sm outline-none focus:ring-2 focus:ring-[#5E35B1] bg-white"
+            >
+              {daftarPaket.map((p) => (
+                <option key={p.id} value={p.id}>{p.nama_paket}</option>
+              ))}
+            </select>
+          </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Durasi Ujian (Menit)</label>
-                  <input 
-                    type="number" 
-                    required
-                    value={durasiMenit}
-                    onChange={(e) => setDurasiMenit(e.target.value)}
-                    placeholder="Contoh: 90" 
-                    className="w-full p-2.5 border rounded-lg text-xs outline-none focus:ring-2 focus:ring-[#5E35B1]"
-                  />
-                </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">Durasi Ujian (Menit)</label>
+            <input 
+              type="number" 
+              required
+              value={durasiMenit}
+              onChange={(e) => setDurasiMenit(e.target.value)}
+              placeholder="Contoh: 90" 
+              className="w-full p-3 border border-slate-200 rounded-xl text-base sm:text-sm outline-none focus:ring-2 focus:ring-[#5E35B1]"
+            />
+          </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Jadwal Mulai</label>
-                    <input 
-                      type="datetime-local" 
-                      value={jadwalMulai}
-                      onChange={(e) => setJadwalMulai(e.target.value)}
-                      className="w-full p-2 border rounded-lg text-xs outline-none focus:ring-2 focus:ring-[#5E35B1]"
-                    />
+          <div className="space-y-3">
+            {[
+              { label: 'Jadwal Mulai', value: jadwalMulai, setter: setJadwalMulai, defaultTime: '08:00' },
+              { label: 'Jadwal Selesai', value: jadwalSelesai, setter: setJadwalSelesai, defaultTime: '17:00' },
+            ].map(({ label, value, setter, defaultTime }) => {
+              const [datePart, timePart] = value ? value.split('T') : ['', ''];
+              return (
+                <div key={label} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700">{label}</label>
+                    {value && (
+                      <button
+                        type="button"
+                        onClick={() => setter('')}
+                        className="text-[11px] font-semibold text-slate-500 hover:text-[#DC2626]"
+                      >
+                        Reset
+                      </button>
+                    )}
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Jadwal Selesai</label>
-                    <input 
-                      type="datetime-local" 
-                      value={jadwalSelesai}
-                      onChange={(e) => setJadwalSelesai(e.target.value)}
-                      className="w-full p-2 border rounded-lg text-xs outline-none focus:ring-2 focus:ring-[#5E35B1]"
-                    />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="block text-[10px] font-medium text-slate-500 mb-1">Tanggal</span>
+                      <input
+                        type="date"
+                        value={datePart}
+                        onChange={(e) => {
+                          const d = e.target.value;
+                          if (!d) setter('');
+                          else setter(`${d}T${timePart || defaultTime}`);
+                        }}
+                        className="w-full min-h-[44px] p-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#5E35B1]"
+                      />
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-medium text-slate-500 mb-1">Jam</span>
+                      <input
+                        type="time"
+                        value={timePart}
+                        onChange={(e) => {
+                          const t = e.target.value;
+                          if (!t && !datePart) setter('');
+                          else {
+                            const today = new Date();
+                            const fallbackDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+                            setter(`${datePart || fallbackDate}T${t || defaultTime}`);
+                          }
+                        }}
+                        className="w-full min-h-[44px] p-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#5E35B1]"
+                      />
+                    </div>
                   </div>
                 </div>
+              );
+            })}
+          </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">Kode Token Ujian</label>
-                  <div className="flex space-x-2">
-                    <input 
-                      type="text" 
-                      required
-                      value={kodeToken}
-                      onChange={(e) => setKodeToken(e.target.value.toUpperCase())}
-                      className="flex-1 p-2.5 border rounded-lg text-xs font-mono font-bold tracking-widest text-center uppercase focus:ring-2 focus:ring-[#5E35B1]"
-                    />
-                    <button 
-                      type="button" 
-                      onClick={generateTokenRandom}
-                      className="bg-gray-200 hover:bg-gray-300 px-3 py-2 rounded-lg text-xs font-semibold transition"
-                    >
-                      Acak Ulang
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex justify-end space-x-2 pt-3 border-t">
-                  <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg text-xs font-semibold">Batal</button>
-                  <button type="submit" className="px-4 py-2 bg-[#5E35B1] text-white rounded-lg text-xs font-semibold shadow-md">
-                    {isEditMode ? 'Simpan Perubahan' : 'Simpan & Buat Sesi'}
-                  </button>
-                </div>
-              </form>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">Kode Token Ujian</label>
+            <div className="flex space-x-2">
+              <input 
+                type="text" 
+                required
+                value={kodeToken}
+                onChange={(e) => setKodeToken(e.target.value.toUpperCase())}
+                className="flex-1 p-3 border border-slate-200 rounded-xl text-base sm:text-sm font-mono font-bold tracking-widest text-center uppercase focus:ring-2 focus:ring-[#5E35B1]"
+              />
+              <button 
+                type="button" 
+                onClick={generateTokenRandom}
+                className="min-h-[48px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-4 h-4" strokeWidth={1.75} />
+                <span>Acak</span>
+              </button>
             </div>
           </div>
-        )}
-      </main>
-    </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">Batas Pengerjaan Peserta</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setBolehUlang(false)}
+                className={`min-h-[44px] p-2.5 rounded-xl border text-xs font-semibold transition ${!bolehUlang ? 'border-[#5E35B1] bg-[#EDE7F6] text-[#5E35B1]' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+              >
+                Hanya 1x
+              </button>
+              <button
+                type="button"
+                onClick={() => setBolehUlang(true)}
+                className={`min-h-[44px] p-2.5 rounded-xl border text-xs font-semibold transition ${bolehUlang ? 'border-[#059669] bg-[#ECFDF5] text-[#059669]' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+              >
+                Boleh Berulang
+              </button>
+            </div>
+          </div>
+        </form>
+      </Modal>
+    </AdminLayout>
   );
 }

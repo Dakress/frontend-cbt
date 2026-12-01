@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { GraduationCap } from 'lucide-react';
 import { supabase } from '../supabase';
 
 export default function Login() {
@@ -36,7 +37,9 @@ export default function Login() {
           .eq('id', data.id);
       }
 
-      localStorage.setItem('user_cbt', JSON.stringify(data));
+      const safeUser = { ...data };
+      delete safeUser.password;
+      localStorage.setItem('user_cbt', JSON.stringify(safeUser));
 
       // Redirect berdasarkan role dari database
       if (data.role === 'admin') {
@@ -55,46 +58,43 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-lg w-full max-w-md p-8 border border-gray-100">
+    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl w-full max-w-md p-6 sm:p-8 border border-slate-200 animate-fade-up">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 bg-[#5E35B1] rounded-full flex items-center justify-center mb-4 shadow-md">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path d="M12 14l9-5-9-5-9 5 9 5z" />
-              <path d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
-            </svg>
+          <div className="w-16 h-16 bg-[#5E35B1] rounded-full flex items-center justify-center mb-4">
+            <GraduationCap className="h-8 w-8 text-white" strokeWidth={1.75} />
           </div>
-          <h1 className="text-2xl font-bold text-gray-800 tracking-wider">ELCRIT</h1>
-          <p className="text-xs text-gray-500 mt-1">EFL Literary Response–Based Critical Thinking Test</p>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">ELCRIT</h1>
+          <p className="text-xs text-slate-500 mt-1 text-center">EFL Literary Response–Based Critical Thinking Test</p>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-5">
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-1">NIM</label>
+            <label className="block text-sm font-semibold text-slate-700 mb-1">NIM / Username</label>
             <input 
               type="text" 
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Masukkan ID Anda" 
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#5E35B1] text-sm"
+              className="w-full h-12 px-3.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#5E35B1] text-base sm:text-sm"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-1">Password</label>
+            <label className="block text-sm font-semibold text-slate-700 mb-1">Password</label>
             <input 
               type="password" 
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Masukkan password" 
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#5E35B1] text-sm"
+              className="w-full h-12 px-3.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#5E35B1] text-base sm:text-sm"
             />
           </div>
 
           {errorMessage && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-600 text-xs rounded-lg font-semibold text-center">
+            <div className="p-3 bg-[#FEF2F2] border border-red-200 text-[#DC2626] text-xs rounded-lg font-semibold text-center">
               {errorMessage}
             </div>
           )}
@@ -102,7 +102,7 @@ export default function Login() {
           <button 
             type="submit" 
             disabled={loading}
-            className="w-full bg-[#5E35B1] hover:bg-[#4b2a8e] text-white font-semibold py-2.5 px-4 rounded-md transition duration-200 shadow-sm disabled:opacity-50"
+            className="w-full min-h-[48px] bg-[#5E35B1] hover:bg-[#4527A0] active:scale-[0.98] text-white font-semibold py-2.5 px-4 rounded-xl transition-all duration-200 disabled:opacity-50"
           >
             {loading ? 'Memeriksa Database...' : 'Masuk ke Sistem'}
           </button>

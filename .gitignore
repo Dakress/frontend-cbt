@@ -34,3 +34,7 @@ build
 
 # dependencies
 node_modules
+public/*.mp4
+
+PRD.md
+DESIGN.md

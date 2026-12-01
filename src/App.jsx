@@ -1,5 +1,5 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import DialogProvider from './components/DialogProvider';
 import Login from './pages/Login';
 import DashboardPeserta from './pages/DashboardPeserta';
 import PersiapanUjian from './pages/PersiapanUjian';
@@ -15,8 +15,9 @@ import PengawasDashboard from './pages/PengawasDashboard'; // <-- Import Halaman
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
+    <DialogProvider>
+      <BrowserRouter>
+        <Routes>
         <Route path="/" element={<Login />} />
         
         {/* Jalur Peserta */}
@@ -35,7 +36,8 @@ export default function App() {
         <Route path="/admin/sesi-ujian" element={<AdminSesiUjian />} />
         <Route path="/admin/manajemen-akun" element={<AdminManajemenAkun />} />
         <Route path="/admin/penilaian" element={<AdminPenilaian />} />
-      </Routes>
-    </BrowserRouter>
+        </Routes>
+      </BrowserRouter>
+    </DialogProvider>
   );
 }

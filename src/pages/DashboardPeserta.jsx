@@ -1,11 +1,25 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Clock,
+  FileText,
+  ChevronRight,
+  CheckCircle2,
+} from 'lucide-react';
 import { supabase } from '../supabase';
+import PesertaHeader from '../components/PesertaHeader';
+import Modal from '../components/Modal';
+import { useDialog } from '../components/useDialog';
 
 export default function DashboardPeserta() {
   const navigate = useNavigate();
-  const [user, setUser] = useState({ id: '', nama_lengkap: 'Peserta Ujian', nim_username: '' });
+  const { showAlert } = useDialog();
+  const [user] = useState(() => {
+    const storedUser = localStorage.getItem('user_cbt');
+    return storedUser ? JSON.parse(storedUser) : null;
+  });
   const [sesiList, setSesiList] = useState([]);
+  const [completedKeys, setCompletedKeys] = useState(new Set());
   const [loading, setLoading] = useState(true);
 
   // State Modal Ganti Password
@@ -15,18 +29,30 @@ export default function DashboardPeserta() {
   const [showPass, setShowPass] = useState(false);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('user_cbt');
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
-    } else {
+    if (!user?.id) {
       navigate('/');
+      return;
     }
 
     const fetchSesiAktif = async () => {
-      // Ambil seluruh sesi ujian
-      const { data, error } = await supabase
-        .from('sesi_ujian')
-        .select('*, paket_soal(id, nama_paket, penjelasan, link_video)');
+      const [{ data, error }, { data: hasilData }] = await Promise.all([
+        supabase
+          .from('sesi_ujian')
+          .select('*, paket_soal(id, nama_paket, penjelasan, link_video)'),
+        supabase
+          .from('hasil_ujian')
+          .select('paket_id, sesi_id')
+          .eq('user_id', user.id)
+      ]);
+
+      if (hasilData) {
+        const done = new Set();
+        hasilData.forEach((h) => {
+          if (h.sesi_id) done.add(`sesi:${h.sesi_id}`);
+          else if (h.paket_id) done.add(`paket:${h.paket_id}`);
+        });
+        setCompletedKeys(done);
+      }
 
       if (!error && data) {
         const sekarang = new Date();
@@ -52,18 +78,18 @@ export default function DashboardPeserta() {
     };
 
     fetchSesiAktif();
-  }, [navigate]);
+  }, [navigate, user?.id]);
 
   const handleGantiPassword = async (e) => {
     e.preventDefault();
 
     if (!passwordBaru || !konfirmasiPassword) {
-      alert('Semua kolom password wajib diisi!');
+      showAlert({ type: 'warning', message: 'Semua kolom password wajib diisi!' });
       return;
     }
 
     if (passwordBaru !== konfirmasiPassword) {
-      alert('Konfirmasi password baru tidak cocok!');
+      showAlert({ type: 'warning', message: 'Konfirmasi password baru tidak cocok!' });
       return;
     }
 
@@ -74,198 +100,182 @@ export default function DashboardPeserta() {
       .eq('id', user.id);
 
     if (error) {
-      alert('Gagal mengganti password: ' + error.message);
+      showAlert({ type: 'error', message: 'Gagal mengganti password: ' + error.message });
     } else {
-      alert('Password berhasil diubah! Silakan gunakan password baru untuk login selanjutnya.');
-      // Update session localStorage juga
-      const updatedUser = { ...user, password: passwordBaru };
-      localStorage.setItem('user_cbt', JSON.stringify(updatedUser));
-      setUser(updatedUser);
+      showAlert({ type: 'success', message: 'Password berhasil diubah! Silakan gunakan password baru untuk login selanjutnya.' });
       setModalPasswordOpen(false);
       setPasswordBaru('');
       setKonfirmasiPassword('');
     }
   };
 
+  const displayUser = user || { id: '', nama_lengkap: 'Peserta Ujian', nim_username: '' };
+
   const handleLogout = async () => {
-    if (user.id) {
+    if (displayUser.id) {
       await supabase
         .from('users')
         .update({ status_aktivitas: 'offline' })
-        .eq('id', user.id);
+        .eq('id', displayUser.id);
     }
     localStorage.removeItem('user_cbt');
     navigate('/');
   };
 
-  const getInitials = (name) => {
-    return name ? name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() : 'PS';
-  };
-
   return (
-    <div className="min-h-screen bg-[#F4F5F7]">
-      {/* Navbar Atas */}
-      <header className="bg-[#5E35B1] text-white px-8 py-4 flex justify-between items-center shadow-md">
-        <div className="flex items-center space-x-3">
-          <div className="w-9 h-9 flex items-center justify-center">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7 text-white" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 3L1 9l11 6 9-4.91V17h2V9L12 3zM5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82z"/>
-            </svg>
-          </div>
-          <span className="font-bold tracking-wider text-lg text-white">ELCRIT</span>
-        </div>
-
-        <div className="flex items-center space-x-3">
-          <Link to="/peserta/history" className="bg-white/15 hover:bg-white/25 text-white px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5">
-            <span>📋 Riwayat Nilai</span>
-          </Link>
-
-          {/* Tombol Buka Modal Ganti Password */}
-          <button 
-            onClick={() => setModalPasswordOpen(true)}
-            className="bg-white/15 hover:bg-white/25 text-white px-4 py-2 rounded-xl text-xs font-semibold transition"
-          >
-            🔒 Ganti Password
-          </button>
-
-          <div className="flex items-center space-x-3 bg-white/10 px-4 py-2 rounded-full border border-white/10">
-            <div className="w-8 h-8 rounded-full bg-white text-[#5E35B1] flex items-center justify-center font-bold text-xs">
-              {getInitials(user.nama_lengkap)}
-            </div>
-            <div>
-              <p className="text-xs font-bold text-white">{user.nama_lengkap}</p>
-              <p className="text-[10px] text-purple-200">ID: {user.nim_username}</p>
-            </div>
-          </div>
-
-          <button 
-            onClick={handleLogout} 
-            className="bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-xl text-xs font-semibold transition border border-white/10"
-          >
-            Keluar
-          </button>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#F8FAFC]">
+      <PesertaHeader
+        user={displayUser}
+        activeMenu="dashboard"
+        onOpenPasswordModal={() => setModalPasswordOpen(true)}
+        onLogout={handleLogout}
+      />
 
       {/* Konten Dashboard */}
-      <main className="p-8 max-w-5xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-gray-800">Halo, {user.nama_lengkap} 👋</h1>
-          <p className="text-xs text-gray-500 mt-1">Daftar sesi ujian aktif yang dibuka oleh pengawas/admin</p>
+      <main className="p-4 sm:p-8 max-w-5xl mx-auto animate-fade-up">
+        <div className="mb-6 sm:mb-8">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Halo, {displayUser.nama_lengkap}</h1>
+          <p className="text-xs text-slate-600 mt-1">Daftar sesi ujian aktif yang dibuka oleh pengawas/admin</p>
         </div>
 
         {loading ? (
-          <p className="text-sm text-gray-500 text-center py-10">Memuat sesi ujian...</p>
+          <p className="text-sm text-slate-500 text-center py-10">Memuat sesi ujian...</p>
         ) : sesiList.length === 0 ? (
-          <div className="bg-white p-8 rounded-2xl text-center border border-gray-200 shadow-sm space-y-2">
-            <p className="text-sm font-semibold text-gray-700">Belum ada sesi ujian yang dibuka oleh Admin.</p>
-            <p className="text-xs text-gray-400">Silakan tunggu hingga admin membuat sesi ujian.</p>
+          <div className="bg-white p-8 rounded-2xl text-center border border-slate-200 space-y-2">
+            <p className="text-sm font-semibold text-slate-700">Belum ada sesi ujian yang dibuka oleh Admin.</p>
+            <p className="text-xs text-slate-400">Silakan tunggu hingga admin membuat sesi ujian.</p>
           </div>
         ) : (
           <div className="space-y-4">
-            {sesiList.map((sesi, i) => (
-              <div key={sesi.id} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 flex justify-between items-center hover:shadow-md transition">
-                <div className="flex items-center space-x-5">
-                  <div className="w-14 h-14 bg-purple-50 text-[#5E35B1] rounded-2xl flex items-center justify-center font-bold text-lg shadow-inner">
-                    {String.fromCharCode(65 + i)}
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold bg-purple-100 text-[#5E35B1] px-2 py-0.5 rounded uppercase">
-                      {sesi.nama_sesi}
-                    </span>
-                    <h3 className="font-bold text-gray-800 text-base mt-1">
-                      {sesi.paket_soal?.nama_paket || 'Paket Ujian'}
-                    </h3>
-                    <p className="text-xs text-gray-400 mb-2">
-                      {sesi.paket_soal?.penjelasan || 'Ujian berbasis analisis video penelitian'}
-                    </p>
-                    <div className="flex space-x-6 text-xs text-gray-600 font-medium">
-                      <span>⏱ Durasi: {sesi.durasi_menit || 60} Menit</span>
-                      <span>📄 Sistem: PG & Uraian</span>
+            {sesiList.map((sesi, i) => {
+              const sudahSelesai = completedKeys.has(`sesi:${sesi.id}`) || completedKeys.has(`paket:${sesi.paket_id}`);
+              const terkunci = sudahSelesai && !sesi.boleh_ulang;
+              return (
+                <div key={sesi.id} className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
+                  <div className="flex items-start sm:items-center space-x-4 sm:space-x-5">
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 bg-[#EDE7F6] text-[#5E35B1] rounded-2xl flex items-center justify-center font-bold text-lg shrink-0">
+                      {String.fromCharCode(65 + i)}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] font-bold bg-[#EDE7F6] text-[#5E35B1] px-2 py-0.5 rounded uppercase">
+                          {sesi.nama_sesi}
+                        </span>
+                        {sesi.boleh_ulang && (
+                          <span className="text-[10px] font-bold bg-[#ECFDF5] text-[#059669] px-2 py-0.5 rounded">
+                            Boleh Diulang
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-bold text-slate-900 text-base mt-1">
+                        {sesi.paket_soal?.nama_paket || 'Paket Ujian'}
+                      </h3>
+                      <p className="text-xs text-slate-500 mb-2">
+                        {sesi.paket_soal?.penjelasan || 'Ujian berbasis analisis video penelitian'}
+                      </p>
+                      <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600 font-medium">
+                        <span className="inline-flex items-center gap-1.5 tabular-nums">
+                          <Clock className="w-3.5 h-3.5 text-[#5E35B1]" strokeWidth={1.75} />
+                          <span>Durasi: {sesi.durasi_menit || 60} Menit</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5 text-[#5E35B1]" strokeWidth={1.75} />
+                          <span>Sistem: PG & Uraian</span>
+                        </span>
+                        {sesi.jadwal_selesai && (
+                          <span className="inline-flex items-center gap-1 text-[#D97706] tabular-nums">
+                            <span>Ditutup: {new Date(sesi.jadwal_selesai).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <button 
-                  onClick={() => {
-                    localStorage.setItem('sesi_ujian_aktif', JSON.stringify(sesi));
-                    navigate('/peserta/persiapan');
-                  }} 
-                  className="bg-[#5E35B1] hover:bg-[#4b2a8e] text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition flex items-center space-x-2"
-                >
-                  <span>Mulai</span>
-                  <span>&gt;</span>
-                </button>
-              </div>
-            ))}
+                  {terkunci ? (
+                    <span className="w-full sm:w-auto justify-center bg-[#ECFDF5] text-[#059669] px-5 py-2.5 rounded-xl text-xs font-bold border border-emerald-200 inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" strokeWidth={2} />
+                      <span>Sudah Dikerjakan</span>
+                    </span>
+                  ) : (
+                    <button 
+                      onClick={() => {
+                        localStorage.setItem('sesi_ujian_aktif', JSON.stringify(sesi));
+                        navigate('/peserta/persiapan');
+                      }} 
+                      className="w-full sm:w-auto min-h-[44px] justify-center bg-[#5E35B1] hover:bg-[#4527A0] text-white px-6 py-2.5 rounded-xl text-sm font-semibold transition inline-flex items-center space-x-1.5"
+                    >
+                      <span>{sudahSelesai ? 'Kerjakan Lagi' : 'Mulai'}</span>
+                      <ChevronRight className="w-4 h-4" strokeWidth={2} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </main>
 
       {/* Modal Ganti Password Peserta */}
-      {modalPasswordOpen && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
-            <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-gray-800 text-base">Ganti Password Akun</h3>
-              <button onClick={() => setModalPasswordOpen(false)} className="text-gray-400 hover:text-gray-600 font-bold">✕</button>
-            </div>
-
-            <form onSubmit={handleGantiPassword} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Password Baru</label>
-                <input 
-                  type={showPass ? "text" : "password"}
-                  required
-                  value={passwordBaru}
-                  onChange={(e) => setPasswordBaru(e.target.value)}
-                  placeholder="Masukkan password baru"
-                  className="w-full p-2.5 border border-gray-300 rounded-xl text-xs outline-none focus:ring-2 focus:ring-[#5E35B1]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Konfirmasi Password Baru</label>
-                <input 
-                  type={showPass ? "text" : "password"}
-                  required
-                  value={konfirmasiPassword}
-                  onChange={(e) => setKonfirmasiPassword(e.target.value)}
-                  placeholder="Ulangi password baru"
-                  className="w-full p-2.5 border border-gray-300 rounded-xl text-xs outline-none focus:ring-2 focus:ring-[#5E35B1]"
-                />
-              </div>
-
-              <div className="flex items-center space-x-2">
-                <input 
-                  type="checkbox" 
-                  id="showPassToggle" 
-                  checked={showPass} 
-                  onChange={() => setShowPass(!showPass)}
-                  className="rounded"
-                />
-                <label htmlFor="showPassToggle" className="text-xs text-gray-600 cursor-pointer">Tampilkan password</label>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-3">
-                <button 
-                  type="button"
-                  onClick={() => setModalPasswordOpen(false)}
-                  className="py-2.5 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-xl text-xs font-semibold transition"
-                >
-                  Batal
-                </button>
-                <button 
-                  type="submit"
-                  className="py-2.5 bg-[#5E35B1] hover:bg-[#4b2a8e] text-white rounded-xl text-xs font-semibold transition shadow-md"
-                >
-                  Simpan Password
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={modalPasswordOpen}
+        onClose={() => setModalPasswordOpen(false)}
+        title="Ganti Password Akun"
+        footer={
+          <div className="grid grid-cols-2 gap-2.5">
+            <button 
+              type="button"
+              onClick={() => setModalPasswordOpen(false)}
+              className="min-h-[48px] py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-sm font-semibold transition"
+            >
+              Batal
+            </button>
+            <button 
+              type="submit"
+              form="form-ganti-password"
+              className="min-h-[48px] py-2.5 bg-[#5E35B1] hover:bg-[#4527A0] text-white rounded-xl text-sm font-semibold transition"
+            >
+              Simpan
+            </button>
           </div>
-        </div>
-      )}
+        }
+      >
+        <form id="form-ganti-password" onSubmit={handleGantiPassword} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">Password Baru</label>
+            <input 
+              type={showPass ? "text" : "password"}
+              required
+              value={passwordBaru}
+              onChange={(e) => setPasswordBaru(e.target.value)}
+              placeholder="Masukkan password baru"
+              className="w-full p-3 border border-slate-200 rounded-xl text-base sm:text-sm outline-none focus:ring-2 focus:ring-[#5E35B1]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">Konfirmasi Password Baru</label>
+            <input 
+              type={showPass ? "text" : "password"}
+              required
+              value={konfirmasiPassword}
+              onChange={(e) => setKonfirmasiPassword(e.target.value)}
+              placeholder="Ulangi password baru"
+              className="w-full p-3 border border-slate-200 rounded-xl text-base sm:text-sm outline-none focus:ring-2 focus:ring-[#5E35B1]"
+            />
+          </div>
+
+          <div className="flex items-center space-x-2.5 pt-1">
+            <input 
+              type="checkbox" 
+              id="showPassToggle" 
+              checked={showPass} 
+              onChange={() => setShowPass(!showPass)}
+              className="w-4 h-4 rounded"
+            />
+            <label htmlFor="showPassToggle" className="text-xs font-medium text-slate-700 cursor-pointer">Tampilkan password</label>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
