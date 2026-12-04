@@ -499,7 +499,7 @@ export default function Ujian() {
               </div>
             </div>
 
-            <div className={`aspect-video w-full bg-black rounded-xl overflow-hidden flex items-center justify-center ${videoTerlipat ? 'hidden lg:flex' : 'flex'}`}>
+            <div className={`h-[260px] sm:h-auto sm:aspect-video w-full bg-black rounded-xl overflow-hidden items-center justify-center ${videoTerlipat ? 'hidden lg:flex' : 'flex'}`}>
               {isMp4Video(rawVideoUrl) ? (
                 <video 
                   controls 
@@ -723,7 +723,7 @@ export default function Ujian() {
                 <span>Kecilkan</span>
               </button>
             </div>
-            <div className="aspect-video w-full lg:h-[75vh] bg-black flex items-center justify-center">
+            <div className="h-[55vh] min-h-[340px] w-full lg:h-[75vh] bg-black flex items-center justify-center">
               {isMp4Video(rawVideoUrl) ? (
                 <video 
                   controls 
