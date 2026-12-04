@@ -71,6 +71,7 @@ export default function Ujian() {
   const [jumlahPeringatan, setJumlahPeringatan] = useState(0);
   const [isZoomVideo, setIsZoomVideo] = useState(false);
   const [petunjukTerbuka, setPetunjukTerbuka] = useState(false);
+  const [videoTerlipat, setVideoTerlipat] = useState(false);
 
   const sesiAktifRef = useRef(sesiAktif);
   const daftarSoalRef = useRef([]);
@@ -212,8 +213,10 @@ export default function Ujian() {
 
     initUjian();
 
+    const isDesktop = () => window.innerWidth >= 1024;
+
     const requestLockFullscreen = () => {
-      if (!document.fullscreenElement) {
+      if (isDesktop() && !document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
       }
     };
@@ -247,15 +250,22 @@ export default function Ujian() {
     };
 
     const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) {
+      if (isDesktop() && !document.fullscreenElement) {
         catatPelanggaran('keluar dari mode layar penuh / split screen');
       }
     };
 
     const handleResize = () => {
-      const isSplit = window.innerWidth < window.screen.width * 0.95 || window.innerHeight < window.screen.height * 0.95;
-      if (isSplit && !document.fullscreenElement) {
-        catatPelanggaran('membagi layar / split screen');
+      if (isDesktop()) {
+        const isSplit = window.innerWidth < window.screen.width * 0.95 || window.innerHeight < window.screen.height * 0.95;
+        if (isSplit && !document.fullscreenElement) {
+          catatPelanggaran('membagi layar / split screen');
+        }
+      } else {
+        // Di HP/Tablet, hanya cek penyempitan lebar (abaikan tinggi agar keyboard virtual tidak dianggap pelanggaran)
+        if (window.innerWidth < window.screen.width * 0.8) {
+          catatPelanggaran('membagi layar / split screen');
+        }
       }
     };
 
@@ -428,30 +438,43 @@ export default function Ujian() {
         </div>
       </header>
 
-      <main className="flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* KOLOM KIRI: VIDEO & PETUNJUK PENGERJAAN */}
+      <main className="flex-1 p-3 sm:p-6 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+        {/* KOLOM KIRI: VIDEO (Sticky ala YouTube di HP) & PETUNJUK PENGERJAAN */}
         <div className="lg:col-span-5 lg:sticky lg:top-24 lg:self-start space-y-4">
-          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-3">
+          <div className="sticky top-[57px] z-20 lg:static bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-sm lg:shadow-none space-y-2.5 sm:space-y-3">
             <div className="flex justify-between items-center gap-2">
-              <p className="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
-                <Video className="w-4 h-4 text-[#5E35B1]" strokeWidth={1.75} />
-                <span>Video Analisis Penelitian</span>
+              <p className="text-xs font-bold text-slate-800 flex items-center space-x-1.5 min-w-0">
+                <Video className="w-4 h-4 text-[#5E35B1] shrink-0" strokeWidth={1.75} />
+                <span className="truncate">Video Stimulus</span>
               </p>
-              <button
-                type="button"
-                onClick={() => setIsZoomVideo(true)}
-                className="min-h-[36px] text-xs bg-[#EDE7F6] hover:bg-purple-200 text-[#5E35B1] font-semibold px-3 py-1.5 rounded-lg transition inline-flex items-center gap-1.5"
-              >
-                <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>Perbesar Video</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setVideoTerlipat(!videoTerlipat)}
+                  className="lg:hidden min-h-[34px] text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1 rounded-lg transition inline-flex items-center gap-1"
+                >
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${videoTerlipat ? '' : 'rotate-180'}`} strokeWidth={2} />
+                  <span>{videoTerlipat ? 'Tampilkan' : 'Lipat'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsZoomVideo(true)}
+                  className="min-h-[34px] sm:min-h-[36px] text-xs bg-[#EDE7F6] hover:bg-purple-200 text-[#5E35B1] font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg transition inline-flex items-center gap-1.5"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span className="hidden sm:inline">Perbesar Video</span>
+                  <span className="sm:hidden">Perbesar</span>
+                </button>
+              </div>
             </div>
 
-            <div className="aspect-video w-full bg-black rounded-xl overflow-hidden flex items-center justify-center">
+            <div className={`aspect-video w-full bg-black rounded-xl overflow-hidden flex items-center justify-center ${videoTerlipat ? 'hidden lg:flex' : 'flex'}`}>
               {isMp4Video(rawVideoUrl) ? (
                 <video 
                   controls 
-                  controlsList="nodownload"
+                  controlsList="nodownload nofullscreen"
+                  disablePictureInPicture
+                  playsInline
                   className="w-full h-full object-contain"
                   src={getEmbedUrl(rawVideoUrl)}
                 >
@@ -462,8 +485,7 @@ export default function Ujian() {
                   src={getEmbedUrl(rawVideoUrl)} 
                   title="Video Penelitian" 
                   className="w-full h-full border-0" 
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope"
                 ></iframe>
               )}
             </div>
@@ -674,7 +696,9 @@ export default function Ujian() {
               {isMp4Video(rawVideoUrl) ? (
                 <video 
                   controls 
-                  controlsList="nodownload"
+                  controlsList="nodownload nofullscreen"
+                  disablePictureInPicture
+                  playsInline
                   className="w-full h-full object-contain"
                   src={getEmbedUrl(rawVideoUrl)}
                 >
@@ -684,9 +708,8 @@ export default function Ujian() {
                 <iframe
                   src={getEmbedUrl(rawVideoUrl)}
                   className="w-full h-full border-0"
-                  allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope"
                   title="Video Stimulus Perbesar"
-                  allowFullScreen
                 ></iframe>
               )}
             </div>
@@ -707,7 +730,7 @@ export default function Ujian() {
             </p>
             <button 
               onClick={() => {
-                if (document.documentElement.requestFullscreen) {
+                if (window.innerWidth >= 1024 && document.documentElement.requestFullscreen) {
                   document.documentElement.requestFullscreen().catch(() => {});
                 }
                 isBlockingRef.current = false;
@@ -715,7 +738,7 @@ export default function Ujian() {
               }}
               className="w-full min-h-[44px] py-3 bg-[#5E35B1] hover:bg-[#4527A0] text-white rounded-xl text-xs font-bold transition"
             >
-              Saya Mengerti & Kembali ke Layar Penuh (Fullscreen)
+              Saya Mengerti &amp; Kembali ke Ujian
             </button>
           </div>
         </div>
