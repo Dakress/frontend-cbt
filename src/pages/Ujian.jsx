@@ -470,9 +470,9 @@ export default function Ujian() {
       )}
 
       <main className="flex-1 p-3 sm:p-6 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-        {/* KOLOM KIRI: VIDEO (Sticky ala YouTube di HP) & PETUNJUK PENGERJAAN */}
+        {/* KOLOM KIRI: VIDEO (Sticky lebar penuh ala YouTube di HP) & PETUNJUK PENGERJAAN */}
         <div className="contents lg:block lg:col-span-5 lg:sticky lg:top-24 lg:self-start lg:space-y-4">
-          <div className="sticky top-[57px] z-20 lg:static bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-sm lg:shadow-none space-y-2.5 sm:space-y-3">
+          <div className="sticky top-[57px] z-20 lg:static -mx-3 sm:mx-0 bg-white px-3 py-2.5 sm:p-5 rounded-none sm:rounded-2xl border-y sm:border border-slate-200 shadow-sm lg:shadow-none space-y-2.5 sm:space-y-3">
             <div className="flex justify-between items-center gap-2">
               <p className="text-xs font-bold text-slate-800 flex items-center space-x-1.5 min-w-0">
                 <Video className="w-4 h-4 text-[#5E35B1] shrink-0" strokeWidth={1.75} />
@@ -499,7 +499,7 @@ export default function Ujian() {
               </div>
             </div>
 
-            <div className={`h-[260px] sm:h-auto sm:aspect-video w-full bg-black rounded-xl overflow-hidden items-center justify-center ${videoTerlipat ? 'hidden lg:flex' : 'flex'}`}>
+            <div className={`-mx-3 sm:mx-0 h-[280px] sm:h-auto sm:aspect-video w-[calc(100%+1.5rem)] sm:w-full bg-black rounded-none sm:rounded-xl overflow-hidden items-center justify-center ${videoTerlipat ? 'hidden lg:flex' : 'flex'}`}>
               {isMp4Video(rawVideoUrl) ? (
                 <video 
                   controls 
@@ -711,8 +711,8 @@ export default function Ujian() {
 
       {/* POPUP MODAL / OVERLAY ZOOM VIDEO */}
       {isZoomVideo && (
-        <div className="fixed inset-0 z-50 bg-slate-900/85 flex flex-col items-center justify-center p-4 sm:p-6 animate-fade-in">
-          <div className="w-full max-w-5xl bg-slate-900 rounded-2xl overflow-hidden border border-slate-700 flex flex-col animate-scale-in">
+        <div className="fixed inset-0 z-50 bg-slate-900/90 flex flex-col items-center justify-center p-0 sm:p-6 animate-fade-in">
+          <div className="w-full max-w-5xl bg-slate-900 rounded-none sm:rounded-2xl overflow-hidden border-y sm:border border-slate-700 flex flex-col animate-scale-in">
             <div className="p-3.5 sm:p-4 bg-slate-800 flex justify-between items-center gap-3 border-b border-slate-700">
               <span className="text-white text-xs font-bold truncate">Video Stimulus</span>
               <button
@@ -723,7 +723,7 @@ export default function Ujian() {
                 <span>Kecilkan</span>
               </button>
             </div>
-            <div className="h-[55vh] min-h-[340px] w-full lg:h-[75vh] bg-black flex items-center justify-center">
+            <div className="h-[60vh] min-h-[380px] w-full lg:h-[75vh] bg-black flex items-center justify-center">
               {isMp4Video(rawVideoUrl) ? (
                 <video 
                   controls 
