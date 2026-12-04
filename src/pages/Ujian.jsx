@@ -72,6 +72,7 @@ export default function Ujian() {
   const [isZoomVideo, setIsZoomVideo] = useState(false);
   const [petunjukTerbuka, setPetunjukTerbuka] = useState(false);
   const [videoTerlipat, setVideoTerlipat] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(() => Boolean(document.fullscreenElement));
 
   const sesiAktifRef = useRef(sesiAktif);
   const daftarSoalRef = useRef([]);
@@ -250,9 +251,17 @@ export default function Ujian() {
     };
 
     const handleFullscreenChange = () => {
-      if (isDesktop() && !document.fullscreenElement) {
+      const active = Boolean(document.fullscreenElement);
+      setIsFullscreen(active);
+      if (isDesktop() && !active) {
         catatPelanggaran('keluar dari mode layar penuh / split screen');
       }
+    };
+
+    // Penahan tombol Back di HP agar peserta tidak keluar tidak sengaja
+    window.history.pushState(null, '', window.location.href);
+    const handlePopState = () => {
+      window.history.pushState(null, '', window.location.href);
     };
 
     const handleResize = () => {
@@ -286,6 +295,7 @@ export default function Ujian() {
     document.addEventListener('visibilitychange', handleVisibilityChange);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     window.addEventListener('resize', handleResize);
+    window.addEventListener('popstate', handlePopState);
     document.addEventListener('contextmenu', handleContextMenu);
     document.addEventListener('keydown', handleKeyDown);
 
@@ -293,6 +303,7 @@ export default function Ujian() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('popstate', handlePopState);
       document.removeEventListener('contextmenu', handleContextMenu);
       document.removeEventListener('keydown', handleKeyDown);
     };
@@ -438,9 +449,29 @@ export default function Ujian() {
         </div>
       </header>
 
+      {!isFullscreen && (
+        <div className="bg-[#EDE7F6] border-b border-purple-200 px-4 py-2 flex items-center justify-between gap-2 text-xs">
+          <span className="text-[#5E35B1] font-medium">Gunakan layar penuh agar tidak terganggu tombol browser.</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().catch(() => {});
+              }
+              if (window.screen?.orientation?.lock) {
+                window.screen.orientation.lock('portrait').catch(() => {});
+              }
+            }}
+            className="shrink-0 bg-[#5E35B1] hover:bg-[#4527A0] text-white px-3 py-1.5 rounded-lg text-[11px] font-semibold transition"
+          >
+            Layar Penuh
+          </button>
+        </div>
+      )}
+
       <main className="flex-1 p-3 sm:p-6 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* KOLOM KIRI: VIDEO (Sticky ala YouTube di HP) & PETUNJUK PENGERJAAN */}
-        <div className="lg:col-span-5 lg:sticky lg:top-24 lg:self-start space-y-4">
+        <div className="contents lg:block lg:col-span-5 lg:sticky lg:top-24 lg:self-start lg:space-y-4">
           <div className="sticky top-[57px] z-20 lg:static bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-sm lg:shadow-none space-y-2.5 sm:space-y-3">
             <div className="flex justify-between items-center gap-2">
               <p className="text-xs font-bold text-slate-800 flex items-center space-x-1.5 min-w-0">
@@ -682,17 +713,17 @@ export default function Ujian() {
       {isZoomVideo && (
         <div className="fixed inset-0 z-50 bg-slate-900/85 flex flex-col items-center justify-center p-4 sm:p-6 animate-fade-in">
           <div className="w-full max-w-5xl bg-slate-900 rounded-2xl overflow-hidden border border-slate-700 flex flex-col animate-scale-in">
-            <div className="p-4 bg-slate-800 flex justify-between items-center border-b border-slate-700">
-              <span className="text-white text-xs font-bold">Mode Tampilan Luas Video Stimulus</span>
+            <div className="p-3.5 sm:p-4 bg-slate-800 flex justify-between items-center gap-3 border-b border-slate-700">
+              <span className="text-white text-xs font-bold truncate">Video Stimulus</span>
               <button
                 onClick={() => setIsZoomVideo(false)}
-                className="min-h-[40px] bg-[#DC2626] hover:bg-red-700 text-white px-4 py-1.5 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1.5"
+                className="min-h-[40px] shrink-0 bg-[#DC2626] hover:bg-red-700 text-white px-4 py-1.5 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1.5"
               >
                 <X className="w-4 h-4" strokeWidth={2} />
-                <span>Kembalikan / Kecilkan</span>
+                <span>Kecilkan</span>
               </button>
             </div>
-            <div className="w-full h-[70vh] bg-black flex items-center justify-center">
+            <div className="aspect-video w-full lg:h-[75vh] bg-black flex items-center justify-center">
               {isMp4Video(rawVideoUrl) ? (
                 <video 
                   controls 

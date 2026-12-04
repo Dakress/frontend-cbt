@@ -50,7 +50,14 @@ export default function PersiapanUjian() {
 
     // Validasi token ujian dengan kode token sesi di database
     if (tokenInput.toUpperCase().trim() === sesiAktif.kode_token.toUpperCase().trim()) {
-      
+      // Picu fullscreen langsung dari klik pengguna (agar diizinkan browser HP)
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      if (window.screen?.orientation?.lock) {
+        window.screen.orientation.lock('portrait').catch(() => {});
+      }
+
       // Update status_aktivitas peserta menjadi 'proses' saat menekan tombol Mulai
       const storedUser = localStorage.getItem('user_cbt');
       if (storedUser) {
